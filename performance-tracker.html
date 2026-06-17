@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>성과 기록장</title>
+    <link rel="stylesheet" href="performance-tracker.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="title-block">
+        <p class="eyebrow">Daily Evidence Log</p>
+        <h1>성과 기록장</h1>
+      </div>
+      <div class="quick-stats" aria-label="기록 요약">
+        <div>
+          <span id="stat-total">0</span>
+          <small>전체 기록</small>
+        </div>
+        <div>
+          <span id="stat-period">0</span>
+          <small>선택 기간</small>
+        </div>
+        <div>
+          <span id="stat-evidence">0</span>
+          <small>증거 있음</small>
+        </div>
+      </div>
+    </header>
+
+    <main class="app-shell">
+      <section class="entry-panel" aria-labelledby="entry-title">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">오늘 기록</p>
+            <h2 id="entry-title">하루 3줄 입력</h2>
+          </div>
+          <button class="ghost-button" id="reset-form" type="button">새 기록</button>
+        </div>
+
+        <form id="entry-form" autocomplete="off">
+          <input id="entry-id" type="hidden" />
+
+          <label class="field">
+            <span>날짜</span>
+            <input id="entry-date" type="date" required />
+          </label>
+
+          <label class="field">
+            <span>오늘 한 일</span>
+            <textarea id="entry-work" rows="4" required placeholder="예: Codex 세션 경로 추적 방식 실험"></textarea>
+          </label>
+
+          <label class="field">
+            <span>막힌 문제</span>
+            <textarea id="entry-blocker" rows="3" placeholder="예: 세션별 마지막 작업 상태를 자동 추출하기 어려움"></textarea>
+          </label>
+
+          <label class="field">
+            <span>남길 증거</span>
+            <textarea id="entry-evidence" rows="3" placeholder="예: 테스트 로그, 폴더 구조 캡처, 실패 접근 2개"></textarea>
+          </label>
+
+          <label class="field">
+            <span>알아낸 것</span>
+            <textarea id="entry-learning" rows="3" placeholder="예: 병목은 위치 기억이 아니라 마지막 상태 요약 부재임"></textarea>
+          </label>
+
+          <label class="field">
+            <span>다음 판단</span>
+            <textarea id="entry-next" rows="3" placeholder="예: 경로, 최근 작업, 재개 명령을 묶는 대시보드로 전환"></textarea>
+          </label>
+
+          <div class="split-row">
+            <label class="field">
+              <span>성과 유형</span>
+              <select id="entry-impact">
+                <option value="불확실성 해소">불확실성 해소</option>
+                <option value="리스크 확인">리스크 확인</option>
+                <option value="문제 해결">문제 해결</option>
+                <option value="결과물 제작">결과물 제작</option>
+                <option value="방향 전환">방향 전환</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>태그</span>
+              <input id="entry-tags" type="text" placeholder="예: codex, dashboard" />
+            </label>
+          </div>
+
+          <div class="form-actions">
+            <button class="primary-button" type="submit">저장</button>
+            <button class="secondary-button" id="delete-entry" type="button" hidden>삭제</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="report-panel" aria-labelledby="report-title">
+        <div class="panel-heading report-heading">
+          <div>
+            <p class="eyebrow">성과표</p>
+            <h2 id="report-title">기록에서 보고서 만들기</h2>
+          </div>
+          <div class="report-controls">
+            <label>
+              <span>기간</span>
+              <select id="period-mode">
+                <option value="week">주간</option>
+                <option value="month">월간</option>
+                <option value="all">전체</option>
+              </select>
+            </label>
+            <label>
+              <span>기준일</span>
+              <input id="period-anchor" type="date" />
+            </label>
+          </div>
+        </div>
+
+        <div class="period-strip" id="period-label">기간을 불러오는 중</div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>날짜</th>
+                <th>한 일</th>
+                <th>해결한 불확실성</th>
+                <th>증거</th>
+                <th>다음 판단</th>
+                <th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="entry-table"></tbody>
+          </table>
+        </div>
+
+        <div class="report-output">
+          <div class="panel-heading compact">
+            <div>
+              <p class="eyebrow">Markdown</p>
+              <h2>주간 보고 초안</h2>
+            </div>
+            <div class="button-group">
+              <button class="ghost-button" id="copy-report" type="button">복사</button>
+              <button class="ghost-button" id="download-md" type="button">MD</button>
+            </div>
+          </div>
+          <textarea id="report-markdown" rows="14" readonly></textarea>
+        </div>
+
+        <div class="data-actions">
+          <button class="secondary-button" id="export-csv" type="button">CSV 내보내기</button>
+          <button class="secondary-button" id="export-json" type="button">JSON 백업</button>
+          <label class="file-button">
+            JSON 가져오기
+            <input id="import-json" type="file" accept="application/json,.json" />
+          </label>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="performance-tracker.js"></script>
+  </body>
+</html>
