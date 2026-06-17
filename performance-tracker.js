@@ -1,5 +1,6 @@
 (function () {
-  const storageKey = "performance-tracker.entries.v1";
+  const storageKeyV1 = "performance-tracker.entries.v1";
+  const storageKeyV2 = "performance-tracker.entries.v2";
   let entries = loadEntries();
 
   const $ = (selector) => document.querySelector(selector);
@@ -8,10 +9,7 @@
   const fields = {
     id: $("#entry-id"),
     date: $("#entry-date"),
-    work: $("#entry-work"),
-    blocker: $("#entry-blocker"),
-    evidence: $("#entry-evidence"),
-    learning: $("#entry-learning"),
+    items: $("#items-container"),
     next: $("#entry-next"),
     impact: $("#entry-impact"),
     tags: $("#entry-tags"),
@@ -27,9 +25,12 @@
 
   fields.date.value = todayISO();
   periodAnchor.value = todayISO();
+  renderItemEditor([emptyItem()]);
 
   form.addEventListener("submit", saveEntry);
   $("#reset-form").addEventListener("click", resetForm);
+  $("#add-item").addEventListener("click", () => addItemBlock());
+  fields.items.addEventListener("click", handleItemAction);
   deleteButton.addEventListener("click", deleteCurrentEntry);
   periodMode.addEventListener("change", render);
   periodAnchor.addEventListener("change", render);
@@ -42,17 +43,38 @@
   render();
 
   function loadEntries() {
+    const loadedV2 = readStorage(storageKeyV2);
+    if (loadedV2) {
+      const normalized = loadedV2.map(normalizeEntry).sort(sortByDateAsc);
+      localStorage.setItem(storageKeyV2, JSON.stringify(normalized));
+      return normalized;
+    }
+
+    const loadedV1 = readStorage(storageKeyV1);
+    if (loadedV1) {
+      const migrated = loadedV1.map(normalizeEntry).sort(sortByDateAsc);
+      localStorage.setItem(storageKeyV2, JSON.stringify(migrated));
+      return migrated;
+    }
+
+    return [];
+  }
+
+  function readStorage(key) {
     try {
-      const raw = localStorage.getItem(storageKey);
-      return raw ? JSON.parse(raw) : [];
+      const raw = localStorage.getItem(key);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      const entriesValue = Array.isArray(parsed) ? parsed : parsed.entries;
+      return Array.isArray(entriesValue) ? entriesValue : null;
     } catch (error) {
-      console.warn("Failed to load entries", error);
-      return [];
+      console.warn(`Failed to load ${key}`, error);
+      return null;
     }
   }
 
   function persist() {
-    localStorage.setItem(storageKey, JSON.stringify(entries));
+    localStorage.setItem(storageKeyV2, JSON.stringify(entries));
   }
 
   function saveEntry(event) {
@@ -60,24 +82,23 @@
 
     const now = new Date().toISOString();
     const existingId = fields.id.value;
+    const items = collectItems();
+
+    if (!fields.date.value || !items.length) {
+      showToast("날짜와 기록 항목은 꼭 필요해요.");
+      return;
+    }
+
     const entry = {
-      id: existingId || crypto.randomUUID(),
+      id: existingId || makeId(),
       date: fields.date.value,
-      work: clean(fields.work.value),
-      blocker: clean(fields.blocker.value),
-      evidence: clean(fields.evidence.value),
-      learning: clean(fields.learning.value),
+      items,
       next: clean(fields.next.value),
       impact: fields.impact.value,
       tags: splitTags(fields.tags.value),
       createdAt: existingId ? findEntry(existingId)?.createdAt || now : now,
       updatedAt: now,
     };
-
-    if (!entry.date || !entry.work) {
-      showToast("날짜와 오늘 한 일은 꼭 필요해요.");
-      return;
-    }
 
     const index = entries.findIndex((item) => item.id === entry.id);
     if (index >= 0) {
@@ -86,6 +107,7 @@
       entries.push(entry);
     }
 
+    entries = entries.map(normalizeEntry).sort(sortByDateAsc);
     persist();
     resetForm();
     render();
@@ -110,6 +132,7 @@
     fields.id.value = "";
     fields.date.value = todayISO();
     fields.impact.value = "불확실성 해소";
+    renderItemEditor([emptyItem()]);
     deleteButton.hidden = true;
   }
 
@@ -119,7 +142,7 @@
 
     $("#stat-total").textContent = entries.length;
     $("#stat-period").textContent = selected.length;
-    $("#stat-evidence").textContent = selected.filter((entry) => entry.evidence).length;
+    $("#stat-evidence").textContent = selected.filter(hasEvidence).length;
 
     periodLabel.textContent = getPeriodLabel();
     tableBody.innerHTML = selected.length ? selected.map(renderRow).join("") : renderEmptyRow();
@@ -139,6 +162,7 @@
   }
 
   function renderRow(entry) {
+    const items = normalizeItems(entry.items);
     return `
       <tr>
         <td class="date-cell">
@@ -146,9 +170,9 @@
           <span class="type-pill">${escapeHTML(entry.impact || "기록")}</span>
           ${entry.tags?.length ? `<div class="tags">${escapeHTML(entry.tags.map((tag) => `#${tag}`).join(" "))}</div>` : ""}
         </td>
-        <td>${paragraph(entry.work)}</td>
-        <td>${paragraph(entry.learning || entry.blocker || "")}</td>
-        <td>${paragraph(entry.evidence || "")}</td>
+        <td>${itemList(items, "work")}</td>
+        <td>${resultRiskList(items)}</td>
+        <td>${itemList(items, "evidence")}</td>
         <td>${paragraph(entry.next || "")}</td>
         <td>
           <div class="row-actions">
@@ -173,11 +197,8 @@
     if (!entry) return;
     fields.id.value = entry.id;
     fields.date.value = entry.date;
-    fields.work.value = entry.work;
-    fields.blocker.value = entry.blocker;
-    fields.evidence.value = entry.evidence;
-    fields.learning.value = entry.learning;
-    fields.next.value = entry.next;
+    renderItemEditor(normalizeItems(entry.items));
+    fields.next.value = entry.next || "";
     fields.impact.value = entry.impact || "불확실성 해소";
     fields.tags.value = (entry.tags || []).join(", ");
     deleteButton.hidden = false;
@@ -192,6 +213,84 @@
     persist();
     render();
     showToast("기록을 삭제했어요.");
+  }
+
+  function renderItemEditor(items) {
+    const normalized = normalizeItems(items);
+    fields.items.innerHTML = normalized.map(renderItemBlock).join("");
+    updateItemNumbers();
+  }
+
+  function renderItemBlock(item, index) {
+    return `
+      <section class="item-block" data-item-index="${index}">
+        <div class="item-block-heading">
+          <strong>항목 <span data-item-number>${index + 1}</span></strong>
+          <button class="ghost-button item-delete" type="button" data-remove-item>삭제</button>
+        </div>
+        <label class="field">
+          <span>한 일</span>
+          <textarea data-item-field="work" rows="3" placeholder="예: Codex 세션 경로 추적 방식 실험">${escapeHTML(item.work)}</textarea>
+        </label>
+        <label class="field">
+          <span>그래서 바뀐 것(결과)</span>
+          <textarea data-item-field="result" rows="3" placeholder="예: 병목이 세션 위치 기억이 아니라 마지막 상태 요약 부재임을 확인">${escapeHTML(item.result)}</textarea>
+        </label>
+        <label class="field">
+          <span>막힌 문제</span>
+          <textarea data-item-field="blocker" rows="2" placeholder="예: 세션별 마지막 작업 상태를 자동 추출하기 어려움">${escapeHTML(item.blocker)}</textarea>
+        </label>
+        <label class="field">
+          <span>남길 증거</span>
+          <textarea data-item-field="evidence" rows="2" placeholder="예: 테스트 로그, 폴더 구조 캡처, 실패 접근 2개">${escapeHTML(item.evidence)}</textarea>
+        </label>
+        <label class="field">
+          <span>알아낸 것</span>
+          <textarea data-item-field="learning" rows="2" placeholder="예: 경로 기억보다 상태 요약이 중요함">${escapeHTML(item.learning)}</textarea>
+        </label>
+      </section>
+    `;
+  }
+
+  function addItemBlock(item = emptyItem()) {
+    const wrapper = document.createElement("div");
+    wrapper.innerHTML = renderItemBlock(normalizeItem(item), fields.items.querySelectorAll(".item-block").length);
+    fields.items.append(wrapper.firstElementChild);
+    updateItemNumbers();
+  }
+
+  function handleItemAction(event) {
+    const button = event.target.closest("[data-remove-item]");
+    if (!button) return;
+    const blocks = fields.items.querySelectorAll(".item-block");
+    if (blocks.length <= 1) {
+      showToast("항목은 하나 이상 필요해요.");
+      return;
+    }
+    button.closest(".item-block").remove();
+    updateItemNumbers();
+  }
+
+  function updateItemNumbers() {
+    const blocks = fields.items.querySelectorAll(".item-block");
+    blocks.forEach((block, index) => {
+      block.dataset.itemIndex = String(index);
+      block.querySelector("[data-item-number]").textContent = String(index + 1);
+      const deleteButtonForItem = block.querySelector("[data-remove-item]");
+      deleteButtonForItem.hidden = blocks.length <= 1;
+    });
+  }
+
+  function collectItems() {
+    return [...fields.items.querySelectorAll(".item-block")]
+      .map((block) => {
+        const item = {};
+        block.querySelectorAll("[data-item-field]").forEach((input) => {
+          item[input.dataset.itemField] = clean(input.value);
+        });
+        return normalizeItem(item);
+      })
+      .filter((item) => item.work || item.result || item.blocker || item.evidence || item.learning);
   }
 
   function getSelectedEntries() {
@@ -220,57 +319,107 @@
   function buildMarkdown(selectedEntries) {
     const source = selectedEntries.length ? selectedEntries : [];
     const period = getPeriodLabel();
+    const rows = flattenEntries(source);
     const byOldest = [...source].sort(sortByDateAsc);
 
-    const achievements = byOldest.filter((entry) => entry.work).map((entry) => `- ${formatDate(entry.date)}: ${entry.work}`);
-    const solved = byOldest
-      .filter((entry) => entry.learning || entry.blocker)
-      .map((entry) => `- ${formatDate(entry.date)}: ${entry.learning || entry.blocker}`);
-    const risks = byOldest
-      .filter((entry) => entry.blocker)
-      .map((entry) => `- ${formatDate(entry.date)}: ${entry.blocker}`);
+    const topResults = rows
+      .filter((row) => row.item.result)
+      .sort((a, b) => itemScore(b) - itemScore(a) || b.entry.date.localeCompare(a.entry.date))
+      .slice(0, 3)
+      .map((row, index) => `${index + 1}. ${resultSentence(row.item)}`);
+
+    const solvedRisks = rows.flatMap((row) => {
+      const label = rowPrefix(row);
+      const lines = [];
+      if (row.item.learning) lines.push(`- ${label}: ${outcomeText(row.item.work, row.item.learning)}`);
+      if (row.item.blocker) lines.push(`- ${label}: 리스크/막힘 - ${row.item.blocker}`);
+      return lines;
+    });
+
+    const blockers = rows
+      .filter((row) => row.item.blocker)
+      .map((row) => `- ${rowPrefix(row)}: ${row.item.blocker}`);
+    const decisions = byOldest
+      .filter((entry) => entry.next)
+      .map((entry) => `- ${formatDate(entry.date)} 결정/지원 필요: ${entry.next}`);
     const next = byOldest.filter((entry) => entry.next).map((entry) => `- ${formatDate(entry.date)}: ${entry.next}`);
-    const evidence = byOldest.filter((entry) => entry.evidence).map((entry) => `- ${formatDate(entry.date)}: ${entry.evidence}`);
+    const evidence = rows
+      .filter((row) => row.item.evidence)
+      .map((row) => `- ${rowPrefix(row)}: ${row.item.evidence}`);
 
     return [
       `# 성과 보고 (${period})`,
       "",
-      "## 이번 주 핵심 성과",
-      bulletBlock(achievements),
+      "## 이번 주 핵심 성과 (Top 3)",
+      bulletBlock(topResults),
       "",
-      "## 이번 주 해결한 문제",
-      bulletBlock(solved),
+      "## 해결한 문제 / 확인한 리스크",
+      bulletBlock(solvedRisks),
       "",
-      "## 처음엔 안 보였지만 확인한 리스크",
-      bulletBlock(risks),
+      "## 막힌 것 · 필요한 결정",
+      bulletBlock([...blockers, ...decisions]),
       "",
-      "## 다음 주에 바로 이어갈 일",
+      "## 다음에 이어갈 일",
       bulletBlock(next),
       "",
-      "## 도움/결정이 필요한 부분",
-      "- ",
-      "",
-      "## 남길 증거",
+      "## 증거 모음",
       bulletBlock(evidence),
       "",
       "## 성과표",
-      "| 날짜 | 성과 유형 | 한 일 | 알아낸 것 | 증거 | 다음 판단 |",
-      "| --- | --- | --- | --- | --- | --- |",
-      ...byOldest.map((entry) =>
-        [
-          formatDate(entry.date),
-          entry.impact || "",
-          inlineCell(entry.work),
-          inlineCell(entry.learning || entry.blocker || ""),
-          inlineCell(entry.evidence || ""),
-          inlineCell(entry.next || ""),
-        ].join(" | ")
-      ).map((line) => `| ${line} |`),
+      "| 날짜 | 항목 | 한 일 | 결과 | 증거 |",
+      "| --- | --- | --- | --- | --- |",
+      ...rows
+        .sort((a, b) => a.entry.date.localeCompare(b.entry.date) || a.index - b.index)
+        .map((row) =>
+          [
+            formatDate(row.entry.date),
+            String(row.index + 1),
+            inlineCell(row.item.work),
+            inlineCell(row.item.result || row.item.learning || row.item.blocker || row.item.work),
+            inlineCell(row.item.evidence),
+          ].join(" | ")
+        )
+        .map((line) => `| ${line} |`),
     ].join("\n");
   }
 
+  function flattenEntries(source) {
+    return [...source]
+      .sort(sortByDateAsc)
+      .flatMap((entry) => normalizeItems(entry.items).map((item, index) => ({ entry, item, index })));
+  }
+
+  function resultSentence(item) {
+    const base = item.result ? outcomeText(item.work, item.result) : item.work;
+    return item.evidence ? `${base} (증거: ${item.evidence})` : base;
+  }
+
+  function outcomeText(work, result) {
+    if (work && result) return `${work} → ${result}`;
+    return result || work || "";
+  }
+
+  function rowPrefix(row) {
+    const work = row.item.work ? ` ${row.item.work}` : "";
+    return `${formatDate(row.entry.date)} 항목 ${row.index + 1}${work}`;
+  }
+
+  function itemScore(row) {
+    const impactScores = {
+      "문제 해결": 5,
+      "결과물 제작": 4,
+      "불확실성 해소": 3,
+      "방향 전환": 3,
+      "리스크 확인": 2,
+    };
+    return (impactScores[row.entry.impact] || 1)
+      + (row.item.evidence ? 1 : 0)
+      + (row.item.learning ? 0.5 : 0)
+      + (row.item.blocker ? 0.25 : 0);
+  }
+
   function bulletBlock(items) {
-    return items.length ? items.join("\n") : "- ";
+    return items.length ? items.join("\n") : "- 없음";
   }
 
   async function copyReport() {
@@ -286,19 +435,23 @@
 
   function exportCSV() {
     const rows = [
-      ["date", "impact", "work", "blocker", "learning", "evidence", "next", "tags"],
+      ["date", "item_no", "impact", "work", "result", "blocker", "learning", "evidence", "next", "tags"],
       ...getSelectedEntries()
         .sort(sortByDateAsc)
-        .map((entry) => [
-          entry.date,
-          entry.impact,
-          entry.work,
-          entry.blocker,
-          entry.learning,
-          entry.evidence,
-          entry.next,
-          (entry.tags || []).join(", "),
-        ]),
+        .flatMap((entry) =>
+          normalizeItems(entry.items).map((item, index) => [
+            entry.date,
+            index + 1,
+            entry.impact,
+            item.work,
+            item.result,
+            item.blocker,
+            item.learning,
+            item.evidence,
+            entry.next,
+            (entry.tags || []).join(", "),
+          ])
+        ),
     ];
 
     const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
@@ -308,7 +461,7 @@
   function exportJSON() {
     const payload = {
       exportedAt: new Date().toISOString(),
-      version: 1,
+      version: 2,
       entries,
     };
     downloadText("performance-entries.json", JSON.stringify(payload, null, 2), "application/json");
@@ -344,24 +497,80 @@
     incoming.forEach((entry) => {
       map.set(entry.id, entry);
     });
-    return [...map.values()].sort(sortByDateAsc);
+    return [...map.values()].map(normalizeEntry).sort(sortByDateAsc);
   }
 
   function normalizeEntry(entry) {
     const now = new Date().toISOString();
+    const items = Array.isArray(entry.items)
+      ? normalizeItems(entry.items)
+      : normalizeItems([
+          {
+            work: entry.work,
+            result: entry.result || entry.learning,
+            blocker: entry.blocker,
+            evidence: entry.evidence,
+            learning: entry.learning,
+          },
+        ]);
+
     return {
-      id: entry.id || crypto.randomUUID(),
+      id: entry.id || makeId(),
       date: entry.date || todayISO(),
-      work: clean(entry.work || ""),
-      blocker: clean(entry.blocker || ""),
-      evidence: clean(entry.evidence || ""),
-      learning: clean(entry.learning || ""),
+      items,
       next: clean(entry.next || ""),
       impact: entry.impact || "불확실성 해소",
-      tags: Array.isArray(entry.tags) ? entry.tags : splitTags(entry.tags || ""),
+      tags: Array.isArray(entry.tags) ? entry.tags.map(clean).filter(Boolean) : splitTags(entry.tags || ""),
       createdAt: entry.createdAt || now,
       updatedAt: entry.updatedAt || now,
     };
+  }
+
+  function normalizeItems(items) {
+    const normalized = (Array.isArray(items) ? items : [])
+      .map(normalizeItem)
+      .filter((item) => item.work || item.result || item.blocker || item.evidence || item.learning);
+    return normalized.length ? normalized : [emptyItem()];
+  }
+
+  function normalizeItem(item) {
+    return {
+      work: clean(item?.work || ""),
+      result: clean(item?.result || ""),
+      blocker: clean(item?.blocker || ""),
+      evidence: clean(item?.evidence || ""),
+      learning: clean(item?.learning || ""),
+    };
+  }
+
+  function emptyItem() {
+    return {
+      work: "",
+      result: "",
+      blocker: "",
+      evidence: "",
+      learning: "",
+    };
+  }
+
+  function hasEvidence(entry) {
+    return normalizeItems(entry.items).some((item) => item.evidence);
+  }
+
+  function itemList(items, field) {
+    const values = normalizeItems(items)
+      .map((item, index) => ({ index, value: clean(item[field]) }))
+      .filter((item) => item.value);
+    if (!values.length) return '<span class="muted">-</span>';
+    return `<ol class="cell-list">${values.map((item) => `<li>${escapeHTML(item.value)}</li>`).join("")}</ol>`;
+  }
+
+  function resultRiskList(items) {
+    const values = normalizeItems(items)
+      .map((item) => item.result || item.learning || item.blocker)
+      .filter(Boolean);
+    if (!values.length) return '<span class="muted">-</span>';
+    return `<ol class="cell-list">${values.map((value) => `<li>${escapeHTML(value)}</li>`).join("")}</ol>`;
   }
 
   function downloadText(filename, text, type) {
@@ -416,11 +625,11 @@
   }
 
   function sortByDateDesc(a, b) {
-    return b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt);
+    return b.date.localeCompare(a.date) || String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
   }
 
   function sortByDateAsc(a, b) {
-    return a.date.localeCompare(b.date) || a.updatedAt.localeCompare(b.updatedAt);
+    return a.date.localeCompare(b.date) || String(a.updatedAt || "").localeCompare(String(b.updatedAt || ""));
   }
 
   function todayISO() {
@@ -467,6 +676,11 @@
       day: "2-digit",
       weekday: "short",
     }).format(date);
+  }
+
+  function makeId() {
+    if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+    return `entry-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   }
 
   let toastTimer;

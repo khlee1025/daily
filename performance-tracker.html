@@ -33,7 +33,7 @@
         <div class="panel-heading">
           <div>
             <p class="eyebrow">오늘 기록</p>
-            <h2 id="entry-title">하루 3줄 입력</h2>
+            <h2 id="entry-title">하루 여러 항목 입력</h2>
           </div>
           <button class="ghost-button" id="reset-form" type="button">새 기록</button>
         </div>
@@ -46,25 +46,16 @@
             <input id="entry-date" type="date" required />
           </label>
 
-          <label class="field">
-            <span>오늘 한 일</span>
-            <textarea id="entry-work" rows="4" required placeholder="예: Codex 세션 경로 추적 방식 실험"></textarea>
-          </label>
-
-          <label class="field">
-            <span>막힌 문제</span>
-            <textarea id="entry-blocker" rows="3" placeholder="예: 세션별 마지막 작업 상태를 자동 추출하기 어려움"></textarea>
-          </label>
-
-          <label class="field">
-            <span>남길 증거</span>
-            <textarea id="entry-evidence" rows="3" placeholder="예: 테스트 로그, 폴더 구조 캡처, 실패 접근 2개"></textarea>
-          </label>
-
-          <label class="field">
-            <span>알아낸 것</span>
-            <textarea id="entry-learning" rows="3" placeholder="예: 병목은 위치 기억이 아니라 마지막 상태 요약 부재임"></textarea>
-          </label>
+          <section class="items-section" aria-labelledby="items-title">
+            <div class="items-heading">
+              <div>
+                <span id="items-title">오늘 항목</span>
+                <small>한 일마다 결과와 증거를 따로 남깁니다.</small>
+              </div>
+              <button class="ghost-button" id="add-item" type="button">항목 추가</button>
+            </div>
+            <div id="items-container"></div>
+          </section>
 
           <label class="field">
             <span>다음 판단</span>
@@ -125,8 +116,8 @@
             <thead>
               <tr>
                 <th>날짜</th>
-                <th>한 일</th>
-                <th>해결한 불확실성</th>
+                <th>항목</th>
+                <th>결과 / 리스크</th>
                 <th>증거</th>
                 <th>다음 판단</th>
                 <th>관리</th>

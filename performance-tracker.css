@@ -178,6 +178,67 @@ form {
   padding: 18px;
 }
 
+.items-section {
+  display: grid;
+  gap: 12px;
+}
+
+.items-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.items-heading div {
+  display: grid;
+  gap: 3px;
+}
+
+.items-heading span {
+  color: #344054;
+  font-size: 0.92rem;
+  font-weight: 900;
+}
+
+.items-heading small {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+#items-container {
+  display: grid;
+  gap: 14px;
+}
+
+.item-block {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--soft-line);
+  border-left: 4px solid #0f766e;
+  border-radius: 6px;
+  background: #fbfcfe;
+}
+
+.item-block-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.item-block-heading strong {
+  color: #344054;
+  font-size: 0.9rem;
+}
+
+.item-delete {
+  min-height: 34px;
+  color: var(--red);
+}
+
 .field {
   display: grid;
   gap: 7px;
@@ -364,6 +425,15 @@ td {
   min-height: 34px;
 }
 
+.cell-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.cell-list li + li {
+  margin-top: 7px;
+}
+
 .empty-row {
   height: 190px;
   text-align: center;
@@ -503,5 +573,11 @@ td {
   .data-actions button,
   .file-button {
     width: 100%;
+  }
+
+  .items-heading,
+  .item-block-heading {
+    align-items: stretch;
+    display: grid;
   }
 }
