@@ -178,6 +178,37 @@ form {
   padding: 18px;
 }
 
+.quick-add {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px 18px;
+  border-bottom: 1px solid var(--soft-line);
+  background: #fbfcfe;
+}
+
+.quick-add div:first-child {
+  display: grid;
+  gap: 3px;
+}
+
+.quick-add span {
+  color: #344054;
+  font-size: 0.92rem;
+  font-weight: 900;
+}
+
+.quick-add small {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.quick-add-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
 .items-section {
   display: grid;
   gap: 12px;
@@ -232,6 +263,13 @@ form {
 .item-block-heading strong {
   color: #344054;
   font-size: 0.9rem;
+}
+
+.item-time {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 800;
 }
 
 .item-delete {
@@ -434,6 +472,36 @@ td {
   margin-top: 7px;
 }
 
+.item-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: left;
+  transform: none;
+}
+
+.item-link:hover {
+  color: var(--primary-strong);
+  text-decoration: underline;
+  transform: none;
+}
+
+.time-chip {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
 .empty-row {
   height: 190px;
   text-align: center;
@@ -571,8 +639,13 @@ td {
 
   .form-actions button,
   .data-actions button,
-  .file-button {
+  .file-button,
+  .quick-add-row .primary-button {
     width: 100%;
+  }
+
+  .quick-add-row {
+    grid-template-columns: 1fr;
   }
 
   .items-heading,
